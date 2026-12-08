@@ -318,8 +318,8 @@ verbatim - only validated by `haproxy -c`.
 |----------|---------|-------------|
 | `keepalived_enabled` | `true` | Install and configure Keepalived |
 | `keepalived_version` | `2.4.3` | Version to install from source (package mode ignores this) |
-| `keepalived_network_interface` | `eth0` | Interface to bind VRRP to - run `ip link` to confirm. `""`: the interface whose IPv4 address is `keepalived_source_address` |
-| `keepalived_source_address` | `""` | This node's IPv4 address on the VRRP network (usually a host variable). Picks the interface when `keepalived_network_interface` is empty; a VIP equal to it, to this node's interface address or to an entry of `keepalived_unicast_peers` is refused |
+| `keepalived_network_interface` | `eth0` | Interface to bind VRRP to - run `ip link` to confirm. `""`: the interface whose primary IPv4 address is `keepalived_source_address` |
+| `keepalived_source_address` | `""` | This node's IPv4 address on the VRRP network, without prefix (usually a host variable). When set it is the `unicast_src_ip` (empty: the interface's primary IPv4 address). With `keepalived_network_interface: ""` it picks the interface and must be that interface's primary IPv4 address (secondary addresses are not matched). A VIP equal to it or to a unicast peer address (`keepalived_unicast_peers` or a `keepalived_peer_group` host) is refused |
 | `keepalived_unicast` | `true` | Use unicast instead of multicast (required for most cloud/VM environments) |
 | `keepalived_peer_group` | `proxy_hosts` | Inventory group used for automatic unicast peer discovery |
 | `keepalived_unicast_peers` | `[]` | Explicit unicast peer IPs - overrides auto-discovery from `keepalived_peer_group` |

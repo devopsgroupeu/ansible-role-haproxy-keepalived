@@ -457,15 +457,18 @@ argument_specs:
         default: eth0
         description: >-
           Interface for VRRP advertisements and the VIP. Empty: the interface
-          whose IPv4 address is keepalived_source_address.
+          whose primary IPv4 address is keepalived_source_address.
       keepalived_source_address:
         type: str
         required: false
         default: ""
         description: >-
-          IPv4 address of this node on the VRRP network. Picks the interface
-          when keepalived_network_interface is empty; a VIP equal to it is
-          refused.
+          IPv4 address of this node on the VRRP network, without prefix. When
+          set it is the unicast_src_ip (empty: the interface's primary IPv4
+          address). With keepalived_network_interface empty it picks the
+          interface and must be that interface's primary IPv4 address
+          (secondary addresses are not matched). A VIP equal to it or to a
+          unicast peer address is refused.
       keepalived_unicast:
         type: bool
         required: false

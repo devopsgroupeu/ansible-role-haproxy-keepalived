@@ -433,13 +433,15 @@ keepalived_log_facility: local1
 # IMPORTANT: Must match the interface name on your system
 # Common values: eth0, ens3, ens160, ens192
 # Run 'ip addr' on target hosts to find interface names
-# Set it to "" to use the interface that holds keepalived_source_address.
+# Set it to "" to use the interface whose primary IPv4 address is
+# keepalived_source_address.
 keepalived_network_interface: eth0
 
-# IPv4 address of this node on the VRRP network (usually set per host, e.g.
-# from an inventory variable). Used only when keepalived_network_interface is
-# empty: the role then picks the interface whose address it is. No VIP may
-# equal it.
+# IPv4 address of this node on the VRRP network, without prefix (usually set
+# per host, e.g. from an inventory variable). When set it is the
+# unicast_src_ip; empty means the interface's primary IPv4 address. With
+# keepalived_network_interface "" it must be the primary IPv4 address of an
+# interface (secondary addresses are not matched). No VIP may equal it.
 keepalived_source_address: ""
 
 # Use unicast instead of multicast for VRRP communication.

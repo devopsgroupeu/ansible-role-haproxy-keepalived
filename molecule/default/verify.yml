@@ -337,7 +337,10 @@
           - "hkv_ka_text | regex_findall('interface (\\S+)') | unique == ['eth0']"
           - "hkv_ka_text | regex_findall('priority (\\d+)') | unique == [hkv_priority]"
           - "'unicast_src_ip ' ~ ansible_facts['default_ipv4']['address'] in hkv_ka_text"
-        fail_msg: "keepalived.conf of {{ inventory_hostname }}: {{ hkv_ka_text }}"
+        fail_msg: >-
+          interfaces {{ hkv_ka_text | regex_findall('interface (\\S+)') }},
+          priorities {{ hkv_ka_text | regex_findall('priority (\\d+)') }},
+          unicast_src_ip {{ hkv_ka_text | regex_findall('unicast_src_ip (\\S+)') }}
         success_msg: "interface eth0 found from the source address; priority {{ hkv_priority }}"
 
     # ========================================================================
@@ -620,8 +623,9 @@
         success_msg: "Each VIP is held by exactly one node"
       run_once: true
 
+# Both nodes run validate: each needs the other's VRRP address from this run.
 - name: Verify validate.yml rejects invalid VRRP settings
-  hosts: proxy-master
+  hosts: proxy_hosts
   become: true
   gather_facts: false
   tasks:
@@ -815,6 +819,41 @@
               - "\"haproxy_loadbalancer_backup: ''\" in hkv_failure_msgs"
             fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
             success_msg: "One-host peer group gives no backup and is rejected"
+
+# Both nodes run validate, so proxy-master knows proxy-backup's address from
+# keepalived_peer_group alone (no keepalived_unicast_peers).
+- name: Verify validate.yml refuses a VIP equal to an auto-discovered peer
+  hosts: proxy_hosts
+  become: true
+  gather_facts: true
+  vars:
+    hkv_failure_msgs: >-
+      {{ ansible_failed_result.results | default([ansible_failed_result])
+         | map(attribute='msg', default='') | join(' ') }}
+    hkv_backup_address: "{{ hostvars['proxy-backup']['ansible_facts']['default_ipv4']['address'] }}"
+  tasks:
+    - name: Run validate.yml with the backup's address as VIP
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_vrrp_instances:
+              - vrrp_instance_name: VI_AUTO_PEER
+                virtual_ipaddress: "{{ hkv_backup_address }}"
+                virtual_router_id: 56
+
+        - name: Fail when validation accepted a peer group address as VIP
+          ansible.builtin.fail:
+            msg: "validate.yml accepted a VIP equal to an auto-discovered peer"
+      rescue:
+        - name: Assert the VIP check named the peer address
+          ansible.builtin.assert:
+            that:
+              - "(hkv_backup_address ~ ' is the address of a load balancer node') in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "VIP equal to an auto-discovered peer rejected"
 
 - name: Display test summary
   hosts: proxy_hosts

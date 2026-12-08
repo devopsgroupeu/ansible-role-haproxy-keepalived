@@ -221,7 +221,7 @@ the correct, deterministic behavior.
 
 The role identifies the master and backup nodes by hostname using `haproxy_loadbalancer_master` and `haproxy_loadbalancer_backup`. Left unset, the master is the first host of `keepalived_peer_group` and the backup the first other host of it. Both nodes run HAProxy; Keepalived assigns the VIP to the master and fails over to the backup if the master goes down.
 
-When the interface name differs between nodes, set `keepalived_network_interface: ""` and give each node its address on the VRRP network in `keepalived_source_address` (for example from a host variable); the role then uses the interface that holds that address. A VIP equal to a node address (this node, or an entry of `keepalived_unicast_peers`) is refused.
+When the interface name differs between nodes, set `keepalived_network_interface: ""` and give each node its address on the VRRP network in `keepalived_source_address` (for example from a host variable). It must be the primary IPv4 address of an interface, without prefix; the role then uses that interface, and the address as `unicast_src_ip`. A VIP equal to a node address (this node or a unicast peer) is refused. With peers discovered from `keepalived_peer_group`, run the role on all its hosts together (not `--limit` to one node): each node reads its peers' addresses from that run.
 
 ---
 
@@ -314,7 +314,7 @@ haproxy_backends:
 ```yaml
 keepalived_enabled: true
 keepalived_version: 2.4.3
-keepalived_network_interface: eth0   # Interface to bind the VIP to ("" = find it from keepalived_source_address)
+keepalived_network_interface: eth0   # Interface to bind the VIP to ("" = the one whose primary IPv4 is keepalived_source_address)
 
 keepalived_vrrp_instances:
   - vrrp_instance_name: VI_1         # Must be unique per instance
