@@ -101,6 +101,29 @@
         fail_msg: "Keepalived version must be 2.0 or higher. Current: {{ keepalived_version | default('not set') }}"
         success_msg: "Keepalived version {{ keepalived_version }} is valid"
 
+    # keepalived_network_interface wins; when it is empty the interface whose
+    # IPv4 address is keepalived_source_address is used. Set as a fact on
+    # every host, so each node finds its peers' addresses on the peers' own
+    # interface (hostvars).
+    - name: Find the VRRP interface
+      ansible.builtin.set_fact:
+        _keepalived_interface: >-
+          {{ keepalived_network_interface
+             or (ansible_facts['interfaces'] | map('regex_replace', '[-.]', '_') | map('extract', ansible_facts)
+                 | selectattr('ipv4', 'defined') | selectattr('ipv4.address', 'eq', keepalived_source_address)
+                 | map(attribute='device') | first | default('')) }}
+
+    - name: Require a VRRP interface
+      ansible.builtin.assert:
+        that:
+          - _keepalived_interface | length > 0
+        fail_msg: >-
+          {{ ('keepalived_source_address ' ~ keepalived_source_address ~ ' is on no network interface of '
+              ~ inventory_hostname ~ '.') if keepalived_source_address | length > 0
+             else 'keepalived_network_interface is empty: set keepalived_network_interface or keepalived_source_address
+             (the IPv4 address of this node on the VRRP network).' }}
+        success_msg: "VRRP interface: {{ _keepalived_interface }}"
+
     - name: Require at least one VRRP instance when Keepalived is enabled
       ansible.builtin.assert:
         that:
@@ -124,6 +147,26 @@
           (IPv6 VIPs are not supported by this role).
         success_msg: "VRRP instance {{ item.vrrp_instance_name }} virtual_ipaddress is valid"
 
+    # A VIP on a node's own address takes that node off the network when the
+    # other node holds the VIP. Each node checks its own address; the
+    # explicit unicast peers are checked too.
+    - name: Refuse a VIP that is the address of a load balancer node
+      vars:
+        _keepalived_node_addresses: >-
+          {{ keepalived_unicast_peers + [keepalived_source_address,
+             ansible_facts[_keepalived_interface | replace('-', '_') | replace('.', '_')]['ipv4']['address'] | default('')] }}
+      loop: "{{ keepalived_vrrp_instances }}"
+      loop_control:
+        label: "{{ item.vrrp_instance_name | default('unnamed') }}"
+      ansible.builtin.assert:
+        that:
+          - item.virtual_ipaddress | regex_replace('/.*$', '') not in _keepalived_node_addresses
+        fail_msg: >-
+          VRRP instance {{ item.vrrp_instance_name | default('unnamed') }}: virtual_ipaddress
+          {{ item.virtual_ipaddress | regex_replace('/.*$', '') }} is the address of a load balancer node
+          ({{ inventory_hostname }} or a unicast peer). Give the VIP a free address.
+        success_msg: "VRRP instance {{ item.vrrp_instance_name }} VIP is not a node address"
+
     - name: Validate peer group for unicast mode
       when:
         - keepalived_unicast | default(true) | bool
@@ -145,12 +188,14 @@
       loop: "{{ groups[keepalived_peer_group] | difference([inventory_hostname]) }}"
       loop_control:
         label: "{{ item }}"
+      vars:
+        _keepalived_peer_interface: "{{ hostvars[item]['_keepalived_interface'] | default(_keepalived_interface) }}"
       ansible.builtin.assert:
         that:
-          - hostvars[item]['ansible_facts'][keepalived_network_interface | replace('-', '_') | replace('.', '_')] is defined
-          - hostvars[item]['ansible_facts'][keepalived_network_interface | replace('-', '_') | replace('.', '_')]['ipv4']['address'] is defined
+          - hostvars[item]['ansible_facts'][_keepalived_peer_interface | replace('-', '_') | replace('.', '_')] is defined
+          - hostvars[item]['ansible_facts'][_keepalived_peer_interface | replace('-', '_') | replace('.', '_')]['ipv4']['address'] is defined
         fail_msg: >-
-          No IPv4 address found on interface '{{ keepalived_network_interface }}' for peer
+          No IPv4 address found on interface '{{ _keepalived_peer_interface }}' for peer
           '{{ item }}'. Gather facts on all proxy hosts or set keepalived_unicast_peers.
         success_msg: "Peer {{ item }} interface IP resolved"
 

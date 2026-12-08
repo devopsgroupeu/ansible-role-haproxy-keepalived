@@ -13,17 +13,20 @@ argument_specs:
       haproxy_loadbalancer_master:
         type: str
         required: false
-        default: ""
+        default: "{{ groups[keepalived_peer_group] | default([]) | first | default('') }}"
         description: >
-          inventory_hostname of the master proxy node. Required (and validated)
-          when keepalived_enabled is true.
+          inventory_hostname of the master proxy node. Defaults to the first
+          host of keepalived_peer_group ("" when the group is missing or
+          empty). Validated (non-empty, different from the backup) when
+          keepalived_enabled is true.
       haproxy_loadbalancer_backup:
         type: str
         required: false
-        default: ""
+        default: "{{ groups[keepalived_peer_group] | default([]) | reject('eq', haproxy_loadbalancer_master) | first | default('') }}"
         description: >
-          inventory_hostname of the backup proxy node. Required (and validated)
-          when keepalived_enabled is true.
+          inventory_hostname of the backup proxy node. Defaults to the first
+          host of keepalived_peer_group other than haproxy_loadbalancer_master
+          ("" when there is none). Validated when keepalived_enabled is true.
       haproxy_enabled:
         type: bool
         required: false
@@ -452,7 +455,17 @@ argument_specs:
         type: str
         required: false
         default: eth0
-        description: Interface for VRRP advertisements and the VIP.
+        description: >-
+          Interface for VRRP advertisements and the VIP. Empty: the interface
+          whose IPv4 address is keepalived_source_address.
+      keepalived_source_address:
+        type: str
+        required: false
+        default: ""
+        description: >-
+          IPv4 address of this node on the VRRP network. Picks the interface
+          when keepalived_network_interface is empty; a VIP equal to it is
+          refused.
       keepalived_unicast:
         type: bool
         required: false

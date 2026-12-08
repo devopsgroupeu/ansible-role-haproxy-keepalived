@@ -326,6 +326,20 @@
         fail_msg: "Per-instance advert_int override not rendered (or leaked to another instance)"
         success_msg: "Per-instance advert_int override rendered for VI_TEST2 only"
 
+    # The fixture sets no backup or interface name: the role takes them from
+    # keepalived_peer_group and keepalived_source_address.
+    - name: Verify interface and priority come from the source address and peer group
+      vars:
+        hkv_ka_text: "{{ ka_cfg.content | b64decode }}"
+        hkv_priority: "{{ '100' if inventory_hostname == haproxy_loadbalancer_master else '90' }}"
+      ansible.builtin.assert:
+        that:
+          - "hkv_ka_text | regex_findall('interface (\\S+)') | unique == ['eth0']"
+          - "hkv_ka_text | regex_findall('priority (\\d+)') | unique == [hkv_priority]"
+          - "'unicast_src_ip ' ~ ansible_facts['default_ipv4']['address'] in hkv_ka_text"
+        fail_msg: "keepalived.conf of {{ inventory_hostname }}: {{ hkv_ka_text }}"
+        success_msg: "interface eth0 found from the source address; priority {{ hkv_priority }}"
+
     # ========================================================================
     # HAP-27: Configurable peer group rendered
     # ========================================================================
@@ -681,6 +695,126 @@
               - "'IPv6 VIPs are not supported by this role' in hkv_v6_msgs"
             fail_msg: "Unexpected failure: {{ hkv_v6_msgs }}"
             success_msg: "IPv6 VIP rejected with the IPv4-only message"
+
+- name: Verify validate.yml rejects a wrong source address or a VIP on a node
+  hosts: proxy-master
+  become: true
+  gather_facts: false
+  vars:
+    hkv_failure_msgs: >-
+      {{ ansible_failed_result.results | default([ansible_failed_result])
+         | map(attribute='msg', default='') | join(' ') }}
+  tasks:
+    - name: Run validate.yml with a source address on no interface
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_source_address: "192.0.2.250"
+
+        - name: Fail when validation accepted the unknown source address
+          ansible.builtin.fail:
+            msg: "validate.yml accepted a source address no interface holds"
+      rescue:
+        - name: Assert the interface lookup named the address
+          ansible.builtin.assert:
+            that:
+              - "'192.0.2.250 is on no network interface' in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "Source address on no interface rejected"
+
+    - name: Run validate.yml with neither interface nor source address
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_source_address: ""
+
+        - name: Fail when validation accepted no interface at all
+          ansible.builtin.fail:
+            msg: "validate.yml accepted an empty interface without a source address"
+      rescue:
+        - name: Assert the interface lookup asked for one of the two
+          ansible.builtin.assert:
+            that:
+              - "'keepalived_network_interface or keepalived_source_address' in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "Empty interface without a source address rejected"
+
+    - name: Run validate.yml with a VIP equal to this node's address
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_vrrp_instances:
+              - vrrp_instance_name: VI_SELF
+                virtual_ipaddress: "{{ ansible_facts['default_ipv4']['address'] }}/16"
+                virtual_router_id: 54
+
+        - name: Fail when validation accepted the node's own address as VIP
+          ansible.builtin.fail:
+            msg: "validate.yml accepted a VIP equal to the node's address"
+      rescue:
+        - name: Assert the VIP check named the address
+          ansible.builtin.assert:
+            that:
+              - "(ansible_facts['default_ipv4']['address'] ~ ' is the address of a load balancer node') in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "VIP equal to the node's address rejected"
+
+    - name: Run validate.yml with a VIP equal to an explicit unicast peer
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_unicast_peers: ["172.18.0.120"]
+            keepalived_vrrp_instances:
+              - vrrp_instance_name: VI_PEER
+                virtual_ipaddress: "172.18.0.120"
+                virtual_router_id: 55
+
+        - name: Fail when validation accepted a peer's address as VIP
+          ansible.builtin.fail:
+            msg: "validate.yml accepted a VIP equal to a unicast peer"
+      rescue:
+        - name: Assert the VIP check named the peer address
+          ansible.builtin.assert:
+            that:
+              - "'172.18.0.120 is the address of a load balancer node' in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "VIP equal to a unicast peer rejected"
+
+    # backend_servers holds one host, the master: the default backup stays empty.
+    - name: Run validate.yml with a one-host peer group
+      block:
+        - name: Include the role's validation tasks
+          ansible.builtin.include_role:
+            name: "{{ lookup('env', 'MOLECULE_PROJECT_DIRECTORY') }}"
+            tasks_from: validate
+          vars:
+            keepalived_peer_group: backend_servers
+            haproxy_loadbalancer_master: backend1
+            keepalived_unicast_peers: ["172.18.0.121"]
+
+        - name: Fail when validation accepted a pair without a backup
+          ansible.builtin.fail:
+            msg: "validate.yml accepted a one-host peer group"
+      rescue:
+        - name: Assert the master/backup check rejected it
+          ansible.builtin.assert:
+            that:
+              - "\"haproxy_loadbalancer_master: 'backend1'\" in hkv_failure_msgs"
+              - "\"haproxy_loadbalancer_backup: ''\" in hkv_failure_msgs"
+            fail_msg: "Unexpected failure: {{ hkv_failure_msgs }}"
+            success_msg: "One-host peer group gives no backup and is rejected"
 
 - name: Display test summary
   hosts: proxy_hosts

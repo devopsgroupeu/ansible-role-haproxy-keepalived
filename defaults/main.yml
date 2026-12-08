@@ -11,19 +11,21 @@
 # ============================================================================
 # Load Balancer Node Identification
 # ============================================================================
-# These variables identify which nodes are master and backup load balancers.
-# Set these to the inventory_hostname of your proxy nodes.
+# These variables identify which nodes are master and backup load balancers,
+# by inventory_hostname. By default the master is the first host of
+# keepalived_peer_group and the backup the first other host of it.
 #
-# REQUIRED when keepalived_enabled is true (HAProxy-only nodes may leave them
-# empty)
+# REQUIRED (non-empty and different) when keepalived_enabled is true, so a
+# peer group with fewer than two hosts needs them set by hand.
 # Example:
 #   haproxy_loadbalancer_master: "proxy-master-01"
 #   haproxy_loadbalancer_backup: "proxy-backup-01"
 #
 # The master node will receive priority 100, backup will receive priority 90
 
-haproxy_loadbalancer_master: ""
-haproxy_loadbalancer_backup: ""
+haproxy_loadbalancer_master: "{{ groups[keepalived_peer_group] | default([]) | first | default('') }}"
+haproxy_loadbalancer_backup: >-
+  {{ groups[keepalived_peer_group] | default([]) | reject('eq', haproxy_loadbalancer_master) | first | default('') }}
 
 # ============================================================================
 # HAProxy Configuration
@@ -431,7 +433,14 @@ keepalived_log_facility: local1
 # IMPORTANT: Must match the interface name on your system
 # Common values: eth0, ens3, ens160, ens192
 # Run 'ip addr' on target hosts to find interface names
+# Set it to "" to use the interface that holds keepalived_source_address.
 keepalived_network_interface: eth0
+
+# IPv4 address of this node on the VRRP network (usually set per host, e.g.
+# from an inventory variable). Used only when keepalived_network_interface is
+# empty: the role then picks the interface whose address it is. No VIP may
+# equal it.
+keepalived_source_address: ""
 
 # Use unicast instead of multicast for VRRP communication.
 # Set to true for cloud environments (e.g. Hetzner) where multicast is blocked.
