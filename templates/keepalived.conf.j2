@@ -5,7 +5,7 @@ global_defs {
 }
 
 vrrp_script haproxy_check {
-  script "{{ keepalived_haproxy_check_script }}"
+  script "/usr/libexec/keepalived/haproxy-check"
   timeout 2
   interval 2
   fall 2

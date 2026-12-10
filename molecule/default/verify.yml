@@ -356,16 +356,36 @@
         success_msg: "Unicast peer block rendered"
 
     # ========================================================================
-    # HAP-28: Health check uses absolute systemctl path
+    # HAP-28: Health check runs from the keepalived script directory
     # ========================================================================
 
-    - name: Verify health check uses absolute systemctl
+    # keepalived_t may not execute systemctl on EL9 enforcing; a script in
+    # /usr/libexec/keepalived runs as keepalived_unconfined_script_t instead.
+    - name: Read the HAProxy track script
+      ansible.builtin.slurp:
+        src: /usr/libexec/keepalived/haproxy-check
+      register: hkv_check_script
+
+    - name: Stat the HAProxy track script
+      ansible.builtin.stat:
+        path: /usr/libexec/keepalived/haproxy-check
+      register: hkv_check_stat
+
+    - name: Verify health check runs the wrapper with absolute systemctl
       ansible.builtin.assert:
         that:
-          - "'/usr/bin/systemctl is-active --quiet haproxy' in (ka_cfg.content | b64decode)"
-          - "'service haproxy status' not in (ka_cfg.content | b64decode)"
-        fail_msg: "Health check must use absolute systemctl path, not 'service haproxy status'"
-        success_msg: "Health check uses absolute systemctl"
+          - "'script \"/usr/libexec/keepalived/haproxy-check\"' in (ka_cfg.content | b64decode)"
+          - "'systemctl' not in (ka_cfg.content | b64decode)"
+          - "'/usr/bin/systemctl is-active --quiet haproxy' in (hkv_check_script.content | b64decode)"
+          - "'service haproxy status' not in (hkv_check_script.content | b64decode)"
+          - hkv_check_stat.stat.pw_name == 'root'
+          - hkv_check_stat.stat.mode == '0755'
+        fail_msg: "keepalived must call /usr/libexec/keepalived/haproxy-check (root, 0755) that runs absolute systemctl"
+        success_msg: "Health check runs /usr/libexec/keepalived/haproxy-check"
+
+    - name: Run the HAProxy track script
+      ansible.builtin.command: /usr/libexec/keepalived/haproxy-check
+      changed_when: false
 
     # ========================================================================
     # HAP-33: Raw hooks, errorfiles, resolvers, VRRP auth render

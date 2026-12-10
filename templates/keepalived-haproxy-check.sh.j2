@@ -1,0 +1,8 @@
+#!/bin/sh
+{{ ansible_managed | comment }}
+# VRRP track script for keepalived (vrrp_script haproxy_check). It lives in
+# /usr/libexec/keepalived because EL9 labels that directory
+# keepalived_unconfined_script_exec_t: under SELinux enforcing the check then
+# runs as keepalived_unconfined_script_t, while keepalived_t itself may not
+# execute systemctl.
+{{ keepalived_haproxy_check_script }}

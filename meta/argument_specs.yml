@@ -586,7 +586,11 @@ argument_specs:
         type: str
         required: false
         default: "/usr/bin/systemctl is-active --quiet haproxy"
-        description: Command run by the VRRP track_script to check HAProxy health.
+        description:
+          - Command that checks HAProxy health for the VRRP track_script (exit 0 = healthy).
+          - The role writes it into /usr/libexec/keepalived/haproxy-check, which keepalived
+            runs, so on EL9 with SELinux enforcing it runs as keepalived_unconfined_script_t.
+          - Use absolute paths.
       keepalived_sync_groups:
         type: list
         elements: dict
