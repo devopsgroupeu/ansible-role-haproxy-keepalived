@@ -124,3 +124,30 @@
           - "'pidfile' not in hkv_render_bool"
         fail_msg: "Build flags or pidfile wrong: 3.4.8={{ hkv_flags_34 }} 3.0.31={{ hkv_flags_30 }}"
         success_msg: "USE_SYSTEMD only below 3.1; no pidfile in global"
+
+    - name: Add two load balancers to a custom peer group
+      ansible.builtin.add_host:
+        name: "{{ item }}"
+        groups: hkv_lb_pair
+      loop: [hkv-lb-a, hkv-lb-b]
+      changed_when: false
+
+    - name: Assert master and backup default from the peer group
+      vars:
+        keepalived_peer_group: hkv_lb_pair
+      ansible.builtin.assert:
+        that:
+          - haproxy_loadbalancer_master == 'hkv-lb-a'
+          - haproxy_loadbalancer_backup == 'hkv-lb-b'
+        fail_msg: "master '{{ haproxy_loadbalancer_master }}', backup '{{ haproxy_loadbalancer_backup }}'"
+        success_msg: "First peer group host is master, second is backup"
+
+    - name: Assert the backup default skips a master set by hand
+      vars:
+        keepalived_peer_group: hkv_lb_pair
+        haproxy_loadbalancer_master: hkv-lb-b
+      ansible.builtin.assert:
+        that:
+          - haproxy_loadbalancer_backup == 'hkv-lb-a'
+        fail_msg: "backup '{{ haproxy_loadbalancer_backup }}'"
+        success_msg: "Backup is the first peer group host that is not the master"

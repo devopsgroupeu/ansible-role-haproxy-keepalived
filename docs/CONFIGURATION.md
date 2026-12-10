@@ -28,8 +28,8 @@ Full variable reference for the HAProxy + Keepalived role. All variables are def
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `haproxy_loadbalancer_master` | `""` | `inventory_hostname` of the master proxy node. **Required when `keepalived_enabled`.** |
-| `haproxy_loadbalancer_backup` | `""` | `inventory_hostname` of the backup proxy node. **Required when `keepalived_enabled`.** |
+| `haproxy_loadbalancer_master` | first host of `keepalived_peer_group` | `inventory_hostname` of the master proxy node. **Required when `keepalived_enabled`** (set it by hand when the peer group has fewer than two hosts). |
+| `haproxy_loadbalancer_backup` | first host of `keepalived_peer_group` other than the master | `inventory_hostname` of the backup proxy node. **Required when `keepalived_enabled`.** |
 
 Setup steps follow the enabled components: the HAProxy user and group only with
 `haproxy_enabled`, the `ip_nonlocal_bind` sysctl only with `keepalived_enabled`,
@@ -318,7 +318,8 @@ verbatim - only validated by `haproxy -c`.
 |----------|---------|-------------|
 | `keepalived_enabled` | `true` | Install and configure Keepalived |
 | `keepalived_version` | `2.4.3` | Version to install from source (package mode ignores this) |
-| `keepalived_network_interface` | `eth0` | Interface to bind VRRP to - run `ip link` to confirm |
+| `keepalived_network_interface` | `eth0` | Interface to bind VRRP to - run `ip link` to confirm. `""`: the interface whose primary IPv4 address is `keepalived_source_address` |
+| `keepalived_source_address` | `""` | This node's IPv4 address on the VRRP network, without prefix (usually a host variable). When set it is the `unicast_src_ip` (empty: the interface's primary IPv4 address). With `keepalived_network_interface: ""` it picks the interface and must be that interface's primary IPv4 address (secondary addresses are not matched). A VIP equal to it or to a unicast peer address (`keepalived_unicast_peers` or a `keepalived_peer_group` host) is refused |
 | `keepalived_unicast` | `true` | Use unicast instead of multicast (required for most cloud/VM environments) |
 | `keepalived_peer_group` | `proxy_hosts` | Inventory group used for automatic unicast peer discovery |
 | `keepalived_unicast_peers` | `[]` | Explicit unicast peer IPs - overrides auto-discovery from `keepalived_peer_group` |

@@ -100,7 +100,7 @@
           - "'172.18.0.100' not in hkv_addr_moved.stdout | regex_findall('inet ([0-9.]+)/')"
         fail_msg: "Backup unexpectedly holds a VIP: {{ hkv_addr_moved.stdout_lines }}"
         success_msg: "Backup holds no VIP"
-      when: inventory_hostname == haproxy_loadbalancer_backup
+      when: inventory_hostname != haproxy_loadbalancer_master
 
     - name: Stop Keepalived for a fresh start with a preemption delay
       ansible.builtin.systemd_service:

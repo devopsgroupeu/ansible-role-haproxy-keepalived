@@ -8,6 +8,7 @@ Common issues and how to resolve them.
 
 - [HAProxy fails to start](#haproxy-fails-to-start)
 - [Keepalived fails to start](#keepalived-fails-to-start)
+- [Role stops in validation](#role-stops-in-validation)
 - [VIP not assigned to master node](#vip-not-assigned-to-master-node)
 - [VIP not failing over to backup](#vip-not-failing-over-to-backup)
 - [Backend servers marked as DOWN](#backend-servers-marked-as-down)
@@ -53,9 +54,21 @@ journalctl -u keepalived -n 100 --no-pager
 
 | Error | Cause | Fix |
 |-------|-------|-----|
-| `Cant find interface eth0` | Wrong interface name | Run `ip link` on target - update `keepalived_network_interface` |
+| `Cant find interface eth0` | Wrong interface name | Run `ip link` on target - update `keepalived_network_interface`, or set it to `""` and give each node its address in `keepalived_source_address` |
 | `VRRP_Instance ... Entering FAULT state` | HAProxy not running | Fix HAProxy first - Keepalived tracks it via `track_script` |
 | `bogus VRRP packet received` | Duplicate `virtual_router_id` on network | Choose a unique ID (1-255) not used by other VRRP instances on the same subnet |
+
+---
+
+## Role stops in validation
+
+**Symptom:** The run fails in a `Validate ...`, `Require ...` or `Refuse ...` task, before anything is installed.
+
+| Error | Cause | Fix |
+|-------|-------|-----|
+| `keepalived_source_address X is on no network interface of <host>` | With `keepalived_network_interface: ""`, no interface has X as its primary IPv4 address (a secondary address or a `/prefix` does not match) | Run `ip -4 addr` on the host and set the primary address of the VRRP interface, without prefix |
+| `virtual_ipaddress X is the address of a load balancer node` | The VIP equals this node's VRRP address or a unicast peer address; the VIP would take a node off the network on failover | Give the VIP a free address on the VRRP subnet |
+| `No IPv4 address found on the VRRP interface of peer '<host>'` | Peers come from `keepalived_peer_group`, but that host did not run in this play (for example `--limit` to one node) or has no IPv4 on its VRRP interface | Run the role on all hosts of the peer group together, or set `keepalived_unicast_peers` |
 
 ---
 

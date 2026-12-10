@@ -1,6 +1,9 @@
 ---
+# The backup defaults to the other keepalived_peer_group host and the VRRP
+# interface to the one holding keepalived_source_address (the package, source
+# and failover scenarios set both by hand). render.yml covers the master
+# default: molecule lists the group alphabetically, so it would be proxy-backup.
 haproxy_loadbalancer_master: "proxy-master"
-haproxy_loadbalancer_backup: "proxy-backup"
 haproxy_enabled: true
 haproxy_install_method: package
 haproxy_version: "3.4.0"
@@ -9,7 +12,8 @@ haproxy_stats_page_pass: "test_password_123456"
 keepalived_enabled: true
 keepalived_install_method: package
 keepalived_version: "2.3.4"
-keepalived_network_interface: eth0
+keepalived_network_interface: ""
+keepalived_source_address: "{{ ansible_facts['default_ipv4']['address'] }}"
 keepalived_peer_group: proxy_hosts
 keepalived_nopreempt: true
 keepalived_advert_int: 2

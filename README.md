@@ -219,7 +219,9 @@ the correct, deterministic behavior.
 
 ## Inventory Structure
 
-The role identifies the master and backup nodes by hostname using `haproxy_loadbalancer_master` and `haproxy_loadbalancer_backup`. Both nodes run HAProxy; Keepalived assigns the VIP to the master and fails over to the backup if the master goes down.
+The role identifies the master and backup nodes by hostname using `haproxy_loadbalancer_master` and `haproxy_loadbalancer_backup`. Left unset, the master is the first host of `keepalived_peer_group` and the backup the first other host of it. Both nodes run HAProxy; Keepalived assigns the VIP to the master and fails over to the backup if the master goes down.
+
+When the interface name differs between nodes, set `keepalived_network_interface: ""` and give each node its address on the VRRP network in `keepalived_source_address` (for example from a host variable). It must be the primary IPv4 address of an interface, without prefix; the role then uses that interface, and the address as `unicast_src_ip`. A VIP equal to a node address (this node or a unicast peer) is refused. With peers discovered from `keepalived_peer_group`, run the role on all its hosts together (not `--limit` to one node): each node reads its peers' addresses from that run.
 
 ---
 
@@ -237,8 +239,8 @@ source builds, TLS, listen sections, VRRP tuning and directories, is in
 | `haproxy_version` | `3.4.8` | HAProxy source version (source mode only; LTS even branch) |
 | `haproxy_install_method` | `package` | `package` (distro or branch repo) or `source` (compile) |
 | `haproxy_branch` | `""` | Package mode: install `haproxy=<branch>.*` from the upstream branch repo. Ubuntu 24.04: `3.0`, `3.2`; Debian 12: `3.0`, `3.2`; Debian 13: `3.2`, `3.4`; not on EL9 |
-| `haproxy_loadbalancer_master` | `""` | Hostname of the master proxy node (required with Keepalived) |
-| `haproxy_loadbalancer_backup` | `""` | Hostname of the backup proxy node (required with Keepalived) |
+| `haproxy_loadbalancer_master` | first host of `keepalived_peer_group` | Hostname of the master proxy node (required with Keepalived) |
+| `haproxy_loadbalancer_backup` | first other host of `keepalived_peer_group` | Hostname of the backup proxy node (required with Keepalived) |
 | `haproxy_mode` | `http` | Default proxy mode: `http` or `tcp` |
 | `haproxy_maxconn` | `3000` | Maximum simultaneous connections |
 | `haproxy_retries` | `3` | Connection retry attempts |
@@ -312,7 +314,7 @@ haproxy_backends:
 ```yaml
 keepalived_enabled: true
 keepalived_version: 2.4.3
-keepalived_network_interface: eth0   # Interface to bind the VIP to
+keepalived_network_interface: eth0   # Interface to bind the VIP to ("" = the one whose primary IPv4 is keepalived_source_address)
 
 keepalived_vrrp_instances:
   - vrrp_instance_name: VI_1         # Must be unique per instance

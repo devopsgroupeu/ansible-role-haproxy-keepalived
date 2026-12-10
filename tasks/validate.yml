@@ -101,6 +101,55 @@
         fail_msg: "Keepalived version must be 2.0 or higher. Current: {{ keepalived_version | default('not set') }}"
         success_msg: "Keepalived version {{ keepalived_version }} is valid"
 
+    # keepalived_network_interface wins; when it is empty the interface whose
+    # primary IPv4 address is keepalived_source_address is used. The VRRP
+    # address (unicast_src_ip) is keepalived_source_address, else the primary
+    # IPv4 of that interface. Set as facts on every host, so each node reads
+    # its peers' addresses from hostvars.
+    - name: Find the VRRP interface and address
+      vars:
+        _keepalived_ipv4_interfaces: >-
+          {{ ansible_facts['interfaces'] | map('regex_replace', '[-.]', '_') | map('extract', ansible_facts)
+             | selectattr('ipv4', 'defined') | list }}
+        _keepalived_found: >-
+          {{ (_keepalived_ipv4_interfaces | selectattr('device', 'eq', keepalived_network_interface)
+              if keepalived_network_interface
+              else _keepalived_ipv4_interfaces | selectattr('ipv4.address', 'eq', keepalived_source_address))
+             | first | default({}) }}
+      ansible.builtin.set_fact:
+        _keepalived_interface: "{{ keepalived_network_interface or _keepalived_found['device'] | default('') }}"
+        _keepalived_address: "{{ keepalived_source_address or _keepalived_found['ipv4']['address'] | default('') }}"
+
+    - name: Require a VRRP interface
+      ansible.builtin.assert:
+        that:
+          - _keepalived_interface | length > 0
+        fail_msg: >-
+          {{ ('keepalived_source_address ' ~ keepalived_source_address ~ ' is on no network interface of '
+              ~ inventory_hostname ~ '.') if keepalived_source_address | length > 0
+             else 'keepalived_network_interface is empty: set keepalived_network_interface or keepalived_source_address
+             (the primary IPv4 address of this node on the VRRP network, no prefix).' }}
+        success_msg: "VRRP interface: {{ _keepalived_interface }}"
+
+    - name: Require a VRRP address for unicast mode
+      when: keepalived_unicast | default(true) | bool
+      ansible.builtin.assert:
+        that:
+          - _keepalived_address | length > 0
+        fail_msg: >-
+          Interface {{ _keepalived_interface }} of {{ inventory_hostname }} has no IPv4 address:
+          set keepalived_source_address or pick another keepalived_network_interface.
+        success_msg: "VRRP address: {{ _keepalived_address }}"
+
+    # keepalived_unicast_peers, else every other host of keepalived_peer_group
+    # at its own VRRP address ('' for a host that did not run this play).
+    - name: Find the unicast peers
+      ansible.builtin.set_fact:
+        _keepalived_peers: >-
+          {{ keepalived_unicast_peers
+             or groups[keepalived_peer_group] | default([]) | difference([inventory_hostname])
+                | map('extract', hostvars) | map(attribute='_keepalived_address', default='') | list }}
+
     - name: Require at least one VRRP instance when Keepalived is enabled
       ansible.builtin.assert:
         that:
@@ -123,6 +172,23 @@
           '{{ item.virtual_ipaddress | default('') }}' is not a valid IPv4 address with optional /prefix
           (IPv6 VIPs are not supported by this role).
         success_msg: "VRRP instance {{ item.vrrp_instance_name }} virtual_ipaddress is valid"
+
+    # A VIP on a node's own address takes that node off the network when the
+    # other node holds the VIP. Checked against this node and its unicast peers.
+    - name: Refuse a VIP that is the address of a load balancer node
+      vars:
+        _keepalived_node_addresses: "{{ [_keepalived_address] + _keepalived_peers }}"
+      loop: "{{ keepalived_vrrp_instances }}"
+      loop_control:
+        label: "{{ item.vrrp_instance_name | default('unnamed') }}"
+      ansible.builtin.assert:
+        that:
+          - item.virtual_ipaddress | regex_replace('/.*$', '') not in _keepalived_node_addresses
+        fail_msg: >-
+          VRRP instance {{ item.vrrp_instance_name | default('unnamed') }}: virtual_ipaddress
+          {{ item.virtual_ipaddress | regex_replace('/.*$', '') }} is the address of a load balancer node
+          ({{ inventory_hostname }} or a unicast peer). Give the VIP a free address.
+        success_msg: "VRRP instance {{ item.vrrp_instance_name }} VIP is not a node address"
 
     - name: Validate peer group for unicast mode
       when:
@@ -147,11 +213,10 @@
         label: "{{ item }}"
       ansible.builtin.assert:
         that:
-          - hostvars[item]['ansible_facts'][keepalived_network_interface | replace('-', '_') | replace('.', '_')] is defined
-          - hostvars[item]['ansible_facts'][keepalived_network_interface | replace('-', '_') | replace('.', '_')]['ipv4']['address'] is defined
+          - hostvars[item]['_keepalived_address'] | default('') | length > 0
         fail_msg: >-
-          No IPv4 address found on interface '{{ keepalived_network_interface }}' for peer
-          '{{ item }}'. Gather facts on all proxy hosts or set keepalived_unicast_peers.
+          No IPv4 address found on the VRRP interface of peer '{{ item }}'. Run the role on all hosts of
+          {{ keepalived_peer_group }} together (with facts gathered) or set keepalived_unicast_peers.
         success_msg: "Peer {{ item }} interface IP resolved"
 
     - name: Validate virtual_router_id uniqueness
