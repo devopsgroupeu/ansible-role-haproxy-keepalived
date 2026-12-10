@@ -74,7 +74,7 @@ Or pin a version via `requirements.yml` (git source):
 roles:
   - name: devopsgroupeu.haproxy-keepalived
     src: https://github.com/devopsgroupeu/ansible-role-haproxy-keepalived
-    version: "v1.2.0"
+    version: "v1.3.0"
     scm: git
 ```
 
