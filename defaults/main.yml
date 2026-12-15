@@ -474,8 +474,10 @@ keepalived_vrrp_version: 2
 keepalived_garp_master_delay: 0     # seconds before gratuitous ARP after becoming master (0 = default)
 keepalived_garp_master_refresh: 0   # periodic gratuitous ARP refresh interval in seconds (0 = disabled)
 
-# HAProxy health-check command for the VRRP track_script. Absolute path is
-# required under enable_script_security with a minimal PATH.
+# HAProxy health-check command for the VRRP track_script. The role writes it
+# into /usr/libexec/keepalived/haproxy-check, which keepalived runs, so under
+# EL9 SELinux enforcing it runs as keepalived_unconfined_script_t (keepalived_t
+# may not execute systemctl). Use absolute paths: the script has a minimal PATH.
 keepalived_haproxy_check_script: "/usr/bin/systemctl is-active --quiet haproxy"
 
 # VRRP authentication (VRRPv2 only). Store the password in Ansible Vault.

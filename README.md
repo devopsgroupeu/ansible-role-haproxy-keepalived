@@ -51,7 +51,8 @@ Ansible role that installs and configures **HAProxy** and **Keepalived** for hig
 - EL9 with SELinux enabled: the role sets the persistent `haproxy_connect_any`
   boolean (`haproxy_selinux_connect_any: true`), because the policy lets HAProxy
   bind only a few HTTP ports (not the stats port 1936 or e.g. 6443/9345). Set it
-  to `false` to manage the SELinux policy yourself.
+  to `false` to manage the SELinux policy yourself. The VRRP track script lives
+  in `/usr/libexec/keepalived` so it may run `systemctl` under enforcing.
 
 **Version policy:** in source mode the role tracks HAProxy **LTS** branches
 (even-numbered: 3.0/3.2/3.4). The default is the newest LTS (`3.4.8`). In
@@ -74,7 +75,7 @@ Or pin a version via `requirements.yml` (git source):
 roles:
   - name: devopsgroupeu.haproxy-keepalived
     src: https://github.com/devopsgroupeu/ansible-role-haproxy-keepalived
-    version: "v1.3.0"
+    version: "v1.3.1"
     scm: git
 ```
 
@@ -197,9 +198,13 @@ graph TD
 
 ### How failover works
 
-Keepalived runs a `vrrp_script` (`haproxy_check`) that calls
-`/usr/bin/systemctl is-active --quiet haproxy` every 2s (`interval 2`, `fall 2`, `rise 2`).
-Override with `keepalived_haproxy_check_script` if your systemd binary is elsewhere.
+Keepalived runs a `vrrp_script` (`haproxy_check`) every 2s (`interval 2`,
+`fall 2`, `rise 2`). It calls `/usr/libexec/keepalived/haproxy-check`, a script
+the role writes with `keepalived_haproxy_check_script` (default
+`/usr/bin/systemctl is-active --quiet haproxy`). Override that variable if your
+systemd binary is elsewhere. The script lives in `/usr/libexec/keepalived`
+because EL9 SELinux runs scripts there as `keepalived_unconfined_script_t`;
+keepalived's own domain (`keepalived_t`) may not execute `systemctl`.
 
 - **Healthy:** master holds base priority **100**, backup **90**; the VIP
   sits on the master.
@@ -416,6 +421,7 @@ ansible-role-haproxy-keepalived/
 `-- templates/
     |-- haproxy.cfg.j2                   # HAProxy configuration
     |-- keepalived.conf.j2               # Keepalived configuration
+    |-- keepalived-haproxy-check.sh.j2   # VRRP track script (HAProxy health)
     |-- cloud-floating-ip-notify.sh.j2   # Failover notify script
     |-- haproxy-tmpfiles.conf.j2         # Runtime directories at boot
     |-- haproxy-rsyslog.conf.j2          # rsyslog UDP receiver for HAProxy

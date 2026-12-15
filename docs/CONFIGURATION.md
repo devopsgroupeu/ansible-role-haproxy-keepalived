@@ -324,7 +324,7 @@ verbatim - only validated by `haproxy -c`.
 | `keepalived_peer_group` | `proxy_hosts` | Inventory group used for automatic unicast peer discovery |
 | `keepalived_unicast_peers` | `[]` | Explicit unicast peer IPs - overrides auto-discovery from `keepalived_peer_group` |
 | `keepalived_log_facility` | `local1` | Syslog facility set via a systemd drop-in (`-S` flag) |
-| `keepalived_haproxy_check_script` | `/usr/bin/systemctl is-active --quiet haproxy` | Track-script command (absolute path required under script security) |
+| `keepalived_haproxy_check_script` | `/usr/bin/systemctl is-active --quiet haproxy` | HAProxy health command, written into `/usr/libexec/keepalived/haproxy-check` that the track script runs (EL9 SELinux runs it as `keepalived_unconfined_script_t`). Use absolute paths |
 
 ### VRRP instances
 
